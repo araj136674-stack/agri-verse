@@ -50,8 +50,8 @@ export async function callGeminiVision(
         parts: [
           { text: prompt },
           {
-            inline_data: {
-              mime_type: mimeType,
+            inlineData: {
+              mimeType,
               data: imageBase64
             }
           }

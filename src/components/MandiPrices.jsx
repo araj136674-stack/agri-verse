@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { t } from '../i18n';
-import { CONFIG, API_ENDPOINTS } from '../config';
+import { API_ENDPOINTS } from '../config';
 
 const STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa',
@@ -27,22 +27,17 @@ export default function MandiPrices({ lang }) {
   const [error, setError] = useState('');
 
   const fetchPrices = async () => {
-    if (!CONFIG.DATA_GOV_IN_API_KEY) {
-      setError('DATA_GOV_IN_API_KEY not configured');
-      return;
-    }
     if (!state || !commodity) return;
 
     setLoading(true);
     setError('');
     try {
       const params = new URLSearchParams({
-        'api-key': CONFIG.DATA_GOV_IN_API_KEY,
         format: 'json',
         'filters[state]': state,
         'filters[commodity]': commodity,
         limit: '50',
-        sort: 'arrival_date:desc',
+        'sort[arrival_date]': 'desc',
       });
 
       const response = await fetch(`${API_ENDPOINTS.AGMARKNET}?${params}`);
