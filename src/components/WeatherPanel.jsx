@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { t } from '../i18n';
-import { CONFIG, API_ENDPOINTS } from '../config';
+
 
 const ICON_MAP = {
   '01d': 'S', '01n': 'M',
@@ -65,30 +65,54 @@ export default function WeatherPanel({ lang }) {
   const [error, setError] = useState('');
   const [manualLocation, setManualLocation] = useState('');
 
-  const fetchWeather = async (lat, lon) => {
-    if (!CONFIG.OPENWEATHER_API_KEY) {
-      setError('OPENWEATHER_API_KEY not configured');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const [curRes, foreRes] = await Promise.all([
-        fetch(`${API_ENDPOINTS.OPENWEATHER_CURRENT}?lat=${lat}&lon=${lon}&units=metric&appid=${CONFIG.OPENWEATHER_API_KEY}`),
-        fetch(`${API_ENDPOINTS.OPENWEATHER_FORECAST}?lat=${lat}&lon=${lon}&units=metric&appid=${CONFIG.OPENWEATHER_API_KEY}`),
+  
+const fetchWeather = async (lat, lon) => {
+  setLoading(true);
+  setError('');
+
+  try {
+    const currentParams = new URLSearchParams({
+      action: 'current',
+      lat: String(lat),
+      lon: String(lon)
+    });
+
+    const forecastParams = new URLSearchParams({
+      action: 'forecast',
+      lat: String(lat),
+      lon: String(lon)
+    });
+
+    const [currentResponse, forecastResponse] =
+      await Promise.all([
+        fetch(`/api/openweather?${currentParams}`),
+        fetch(`/api/openweather?${forecastParams}`)
       ]);
-      if (!curRes.ok || !foreRes.ok) throw new Error('Failed to fetch weather');
-      const curData = await curRes.json();
-      const foreData = await foreRes.json();
-      setCurrent(curData);
-      setForecast(foreData.list || []);
-      setLocation(`${curData.name}, ${curData.sys?.country}`);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
+
+    const currentData = await currentResponse.json();
+    const forecastData = await forecastResponse.json();
+
+    if (!currentResponse.ok) {
+      throw new Error(currentData.error || 'Weather request failed');
     }
-  };
+
+    if (!forecastResponse.ok) {
+      throw new Error(forecastData.error || 'Forecast request failed');
+    }
+
+    setCurrent(currentData);
+    setForecast(forecastData.list || []);
+    setLocation(
+      `${currentData.name}, ${currentData.sys?.country}`
+    );
+
+  } catch (error) {
+    setError(error.message);
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   const getLocation = () => {
     if (!navigator.geolocation) {
@@ -103,16 +127,41 @@ export default function WeatherPanel({ lang }) {
     );
   };
 
-  const handleManualSearch = () => {
-    if (!manualLocation.trim()) return;
-    fetch(`https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(manualLocation)}&limit=1&appid=${CONFIG.OPENWEATHER_API_KEY}`)
-      .then(r => r.json())
-      .then(data => {
-        if (data[0]) fetchWeather(data[0].lat, data[0].lon);
-        else setError('Location not found');
-      })
-      .catch(() => setError('Search failed'));
-  };
+  
+const handleManualSearch = async () => {
+  if (!manualLocation.trim()) return;
+
+  setLoading(true);
+  setError('');
+
+  try {
+    const params = new URLSearchParams({
+      action: 'geocode',
+      city: manualLocation.trim()
+    });
+
+    const response = await fetch(
+      `/api/openweather?${params}`
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Location search failed');
+    }
+
+    if (!data.length) {
+      throw new Error('Location not found');
+    }
+
+    await fetchWeather(data[0].lat, data[0].lon);
+
+  } catch (error) {
+    setError(error.message);
+    setLoading(false);
+  }
+};
+
 
   useEffect(() => {
     getLocation();

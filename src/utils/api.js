@@ -1,71 +1,96 @@
-import { CONFIG, API_ENDPOINTS } from '../config';
 
-export async function callGeminiVision(prompt, imageBase64, mimeType = 'image/jpeg') {
-  if (!CONFIG.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');
+async function readResponse(response) {
+  const data = await response.json().catch(() => ({}));
 
-  const response = await fetch(`${API_ENDPOINTS.GEMINI}?key=${CONFIG.GEMINI_API_KEY}`, {
+  if (!response.ok) {
+    throw new Error(
+      data.error || `API error: ${response.status}`
+    );
+  }
+
+  return data;
+}
+
+async function callGeminiRequest(payload) {
+  const response = await fetch('/api/gemini', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{
+    headers: {
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const data = await readResponse(response);
+
+  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+export async function callGeminiText(prompt) {
+  return callGeminiRequest({
+    contents: [
+      {
+        parts: [{ text: prompt }]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.4,
+      maxOutputTokens: 1024
+    }
+  });
+}
+
+export async function callGeminiVision(
+  prompt,
+  imageBase64,
+  mimeType = 'image/jpeg'
+) {
+  return callGeminiRequest({
+    contents: [
+      {
         parts: [
           { text: prompt },
           {
             inline_data: {
               mime_type: mimeType,
-              data: imageBase64,
-            },
-          },
-        ],
-      }],
-      generationConfig: {
-        temperature: 0.3,
-        maxOutputTokens: 1024,
-      },
-    }),
+              data: imageBase64
+            }
+          }
+        ]
+      }
+    ],
+    generationConfig: {
+      temperature: 0.3,
+      maxOutputTokens: 1024
+    }
   });
-
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error?.message || `Gemini API error: ${response.status}`);
-  }
-
-  const data = await response.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
 }
 
-export async function callGeminiText(prompt) {
-  if (!CONFIG.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');
+export async function fetchAgmarknet(params = {}) {
+  const query = new URLSearchParams();
 
-  const response = await fetch(`${API_ENDPOINTS.GEMINI}?key=${CONFIG.GEMINI_API_KEY}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.4,
-        maxOutputTokens: 1024,
-      },
-    }),
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) {
+      query.set(key, String(value));
+    }
   });
 
-  if (!response.ok) {
-    const err = await response.json().catch(() => ({}));
-    throw new Error(err.error?.message || `Gemini API error: ${response.status}`);
-  }
+  const response = await fetch(
+    `/api/agmarknet?${query.toString()}`
+  );
 
-  const data = await response.json();
-  return data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  return readResponse(response);
 }
 
 export function fileToBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
+
     reader.onload = () => {
-      const base64 = reader.result.split(',')[1];
-      resolve(base64);
+      resolve(reader.result.split(',')[1]);
     };
+
     reader.onerror = reject;
+
     reader.readAsDataURL(file);
   });
 }
